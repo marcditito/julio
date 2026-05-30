@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cotizador — Útiles de Aseo</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --ink: #1a1a2e;
+    --ink2: #3d3d5c;
+    --muted: #8888aa;
+    --bg: #f5f4f0;
+    --surface: #ffffff;
+    --border: #e0dfd8;
+    --accent: #2563eb;
+    --accent-light: #eff4ff;
+    --green: #16a34a;
+    --green-light: #f0fdf4;
+    --red: #dc2626;
+    --red-light: #fff1f1;
+    --shadow: 0 2px 12px rgba(26,26,46,0.08);
+    --radius: 10px;
+  }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    font-size: 15px;
+  }
+
+  /* ── LAYOUT ── */
+  .app { display: grid; grid-template-columns: 300px 1fr; min-height: 100vh; }
+
+  /* ── SIDEBAR ── */
+  .sidebar {
+    background: var(--ink);
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    padding: 28px 20px;
+    gap: 24px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+
+  .brand { font-family: 'DM Serif Display', serif; font-size: 22px; line-height: 1.2; color: #fff; }
+  .brand span { color: #93c5fd; }
+
+  .sidebar-section { display: flex; flex-direction: column; gap: 10px; }
+  .sidebar-label { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: #6b7280; font-weight: 600; }
+
+  /* Cliente */
+  .input-group { display: flex; flex-direction: column; gap: 5px; }
+  .input-group label { font-size: 12px; color: #9ca3af; }
+  .input-group input, .input-group textarea {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 7px;
+    color: #fff;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    padding: 8px 10px;
+    outline: none;
+    width: 100%;
+    transition: border .2s;
+  }
+  .input-group input::placeholder, .input-group textarea::placeholder { color: #4b5563; }
+  .input-group input:focus, .input-group textarea:focus { border-color: #93c5fd; }
+  .input-group textarea { resize: vertical; min-height: 56px; }
+
+  /* Upload */
+  .upload-zone {
+    border: 1.5px dashed rgba(255,255,255,0.2);
+    border-radius: 8px;
+    padding: 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .2s, background .2s;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .upload-zone:hover { border-color: #93c5fd; background: rgba(147,197,253,0.05); }
+  .upload-zone svg { opacity: .5; }
+  .upload-zone p { font-size: 12px; color: #9ca3af; line-height: 1.4; }
+  .upload-zone strong { color: #d1d5db; }
+  #file-input { display: none; }
+
+  /* Búsqueda */
+  .search-wrap { position: relative; }
+  .search-wrap input {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 7px;
+    color: #fff;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    padding: 8px 10px 8px 34px;
+    outline: none;
+    width: 100%;
+    transition: border .2s;
+  }
+  .search-wrap input::placeholder { color: #4b5563; }
+  .search-wrap input:focus { border-color: #93c5fd; }
+  .search-wrap svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); opacity: .4; pointer-events: none; }
+
+  /* Catálogo lista */
+  .catalog-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
+  .catalog-list::-webkit-scrollbar { width: 4px; }
+  .catalog-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 4px; }
+
+  .cat-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: background .15s;
+    gap: 8px;
+  }
+  .cat-item:hover { background: rgba(255,255,255,0.07); }
+  .cat-item-name { font-size: 13px; color: #e5e7eb; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cat-item-price { font-size: 12px; color: #93c5fd; white-space: nowrap; }
+  .cat-item-add {
+    width: 22px; height: 22px;
+    background: rgba(37,99,235,0.3);
+    border: none;
+    border-radius: 5px;
+    color: #93c5fd;
+    font-size: 16px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    transition: background .15s;
+    line-height: 1;
+  }
+  .cat-item-add:hover { background: rgba(37,99,235,0.6); }
+
+  .empty-catalog { font-size: 12px; color: #4b5563; text-align: center; padding: 20px 0; }
+
+  /* Acciones sidebar */
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 11px 16px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    width: 100%;
+    transition: background .2s, transform .1s;
+  }
+  .btn-primary:hover { background: #1d4ed8; }
+  .btn-primary:active { transform: scale(.98); }
+  .btn-primary:disabled { background: #374151; color: #6b7280; cursor: not-allowed; transform: none; }
+
+  .btn-ghost {
+    background: transparent;
+    color: #9ca3af;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 8px;
+    padding: 9px 16px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    cursor: pointer;
+    width: 100%;
+    transition: all .2s;
+  }
+  .btn-ghost:hover { color: #e5e7eb; border-color: rgba(255,255,255,0.3); }
+
+  /* ── MAIN ── */
+  .main { padding: 32px 36px; display: flex; flex-direction: column; gap: 24px; }
+
+  .page-header { display: flex; align-items: center; justify-content: space-between; }
+  .page-title { font-family: 'DM Serif Display', serif; font-size: 28px; color: var(--ink); }
+  .quote-number { font-size: 13px; color: var(--muted); }
+
+  /* Tabla cotización */
+  .quote-card {
+    background: var(--surface);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+
+  .quote-table { width: 100%; border-collapse: collapse; }
+  .quote-table thead tr { background: #f8f7f4; border-bottom: 1px solid var(--border); }
+  .quote-table th {
+    font-size: 11px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 600;
+    padding: 13px 16px;
+    text-align: left;
+  }
+  .quote-table th:last-child, .quote-table td:last-child { text-align: right; }
+
+  .quote-table tbody tr { border-bottom: 1px solid var(--border); transition: background .15s; }
+  .quote-table tbody tr:last-child { border-bottom: none; }
+  .quote-table tbody tr:hover { background: #fafaf8; }
+
+  .quote-table td { padding: 12px 16px; font-size: 14px; vertical-align: middle; }
+
+  .td-name { font-weight: 500; }
+  .td-qty { display: flex; align-items: center; gap: 8px; }
+  .qty-btn {
+    width: 26px; height: 26px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    transition: background .15s;
+    line-height: 1;
+    color: var(--ink2);
+  }
+  .qty-btn:hover { background: var(--border); }
+  .qty-input {
+    width: 46px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    text-align: center;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    padding: 4px;
+    outline: none;
+    color: var(--ink);
+  }
+  .qty-input:focus { border-color: var(--accent); }
+
+  .price-input {
+    width: 90px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    text-align: right;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    padding: 5px 8px;
+    outline: none;
+    color: var(--ink);
+  }
+  .price-input:focus { border-color: var(--accent); }
+
+  .td-total { font-weight: 600; color: var(--ink); }
+  .btn-remove {
+    background: none; border: none; cursor: pointer;
+    color: var(--muted);
+    display: flex; align-items: center; justify-content: center;
+    padding: 4px;
+    border-radius: 5px;
+    transition: color .15s, background .15s;
+  }
+  .btn-remove:hover { color: var(--red); background: var(--red-light); }
+
+  /* Empty state */
+  .empty-quote {
+    padding: 60px 20px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .empty-quote svg { opacity: .18; }
+  .empty-quote p { color: var(--muted); font-size: 14px; }
+
+  /* Totales */
+  .totals-bar {
+    background: var(--surface);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    padding: 20px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 32px;
+  }
+  .total-item { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+  .total-label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .total-value { font-size: 18px; font-weight: 600; color: var(--ink); }
+  .total-value.grand { font-family: 'DM Serif Display', serif; font-size: 26px; color: var(--accent); }
+
+  .discount-row { display: flex; align-items: center; gap: 8px; }
+  .discount-input {
+    width: 64px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    text-align: center;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    padding: 5px 8px;
+    outline: none;
+    color: var(--ink);
+  }
+  .discount-input:focus { border-color: var(--accent); }
+  .discount-pct { font-size: 14px; color: var(--muted); }
+
+  /* Notas */
+  .notes-card {
+    background: var(--surface);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .notes-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .notes-card textarea {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    color: var(--ink);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 10px;
+    resize: vertical;
+    min-height: 70px;
+    outline: none;
+    transition: border .2s;
+  }
+  .notes-card textarea:focus { border-color: var(--accent); }
+
+  /* Actions bottom */
+  .actions-bar { display: flex; gap: 12px; justify-content: flex-end; }
+  .btn-main {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 9px;
+    padding: 12px 24px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+    cursor: pointer;
+    display: flex; align-items: center; gap: 8px;
+    transition: background .2s, transform .1s;
+  }
+  .btn-main:hover { background: #1d4ed8; }
+  .btn-main:active { transform: scale(.98); }
+  .btn-secondary {
+    background: var(--surface);
+    color: var(--ink2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 12px 20px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    font-weight: 400;
+    cursor: pointer;
+    display: flex; align-items: center; gap: 8px;
+    transition: background .2s;
+    box-shadow: var(--shadow);
+  }
+  .btn-secondary:hover { background: var(--bg); }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: var(--ink);
+    color: #fff;
+    padding: 12px 20px;
+    border-radius: 10px;
+    font-size: 14px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+    opacity: 0;
+    transform: translateY(12px);
+    transition: opacity .3s, transform .3s;
+    pointer-events: none;
+    z-index: 999;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.success { background: var(--green); }
+  .toast.error { background: var(--red); }
+
+  /* Modal catálogo */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.45);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 100;
+    opacity: 0; pointer-events: none;
+    transition: opacity .2s;
+  }
+  .modal-overlay.open { opacity: 1; pointer-events: all; }
+  .modal {
+    background: var(--surface);
+    border-radius: 16px;
+    padding: 28px;
+    width: 540px;
+    max-height: 80vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+    transform: translateY(16px);
+    transition: transform .2s;
+  }
+  .modal-overlay.open .modal { transform: translateY(0); }
+  .modal h2 { font-family: 'DM Serif Display', serif; font-size: 20px; margin-bottom: 16px; }
+
+  .modal-close {
+    position: absolute; top: 16px; right: 16px;
+    background: none; border: none; cursor: pointer;
+    color: var(--muted); font-size: 22px;
+  }
+
+  .catalog-manage { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
+  .catalog-manage-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .catalog-manage-item input { border: none; outline: none; font-family: 'DM Sans', sans-serif; font-size: 14px; flex: 1; color: var(--ink); }
+  .catalog-manage-item .price-edit {
+    width: 80px; border: 1px solid var(--border); border-radius: 6px;
+    padding: 4px 6px; font-family: 'DM Sans', sans-serif; font-size: 13px;
+    text-align: right; color: var(--ink); outline: none;
+  }
+  .catalog-manage-item .price-edit:focus { border-color: var(--accent); }
+
+  .add-product-row { display: flex; gap: 8px; margin-top: 12px; }
+  .add-product-row input {
+    flex: 1; border: 1px solid var(--border); border-radius: 8px;
+    padding: 9px 12px; font-family: 'DM Sans', sans-serif; font-size: 14px;
+    outline: none; color: var(--ink);
+  }
+  .add-product-row input:focus { border-color: var(--accent); }
+  .btn-add-prod {
+    background: var(--accent); color: #fff; border: none;
+    border-radius: 8px; padding: 9px 16px;
+    font-family: 'DM Sans', sans-serif; font-size: 14px;
+    cursor: pointer; white-space: nowrap;
+    transition: background .2s;
+  }
+  .btn-add-prod:hover { background: #1d4ed8; }
+
+  /* Responsive minimal */
+  @media (max-width: 820px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar { position: static; height: auto; }
+    .main { padding: 20px 16px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand">Cotizador<br><span>Útiles de Aseo</span></div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Cliente</div>
+      <div class="input-group">
+        <label>Nombre / empresa</label>
+        <input type="text" id="client-name" placeholder="Ej: Comercial López">
+      </div>
+      <div class="input-group">
+        <label>Teléfono (opcional)</label>
+        <input type="text" id="client-phone" placeholder="+56 9 1234 5678">
+      </div>
+      <div class="input-group">
+        <label>Notas del cliente</label>
+        <textarea id="client-notes" placeholder="Dirección, referencia, etc."></textarea>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Importar productos</div>
+      <div class="upload-zone" id="upload-zone" onclick="document.getElementById('file-input').click()">
+        <svg width="28" height="28" fill="none" viewBox="0 0 24 24" stroke="#93c5fd" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
+        <p><strong>Subir Excel o CSV</strong><br>o arrastrá el archivo aquí</p>
+      </div>
+      <input type="file" id="file-input" accept=".xlsx,.xls,.csv,.txt">
+      <button class="btn-ghost" onclick="openCatalogModal()">✏️ Editar catálogo</button>
+    </div>
+
+    <div class="sidebar-section" style="flex:1; min-height:0; display:flex; flex-direction:column;">
+      <div class="sidebar-label">Catálogo (<span id="catalog-count">0</span> productos)</div>
+      <div class="search-wrap">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        <input type="text" id="catalog-search" placeholder="Buscar producto...">
+      </div>
+      <div class="catalog-list" id="catalog-list">
+        <p class="empty-catalog">Aún no hay productos.<br>Subí tu lista para comenzar.</p>
+      </div>
+    </div>
+
+    <button class="btn-ghost" onclick="newQuote()">🗑 Nueva cotización</button>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Cotización</h1>
+        <div class="quote-number" id="quote-number">N° — &nbsp;|&nbsp; <span id="quote-date"></span></div>
+      </div>
+    </div>
+
+    <div class="quote-card">
+      <table class="quote-table">
+        <thead>
+          <tr>
+            <th style="width:36%">Producto</th>
+            <th style="width:18%">Cantidad</th>
+            <th style="width:18%">Precio unit.</th>
+            <th style="width:16%">Total</th>
+            <th style="width:12%"></th>
+          </tr>
+        </thead>
+        <tbody id="quote-tbody">
+          <tr id="empty-row">
+            <td colspan="5">
+              <div class="empty-quote">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12h8M12 8v8"/></svg>
+                <p>Seleccioná productos del catálogo<br>o buscalos arriba para agregarlos.</p>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="totals-bar">
+      <div class="total-item">
+        <span class="total-label">Subtotal</span>
+        <span class="total-value" id="subtotal">$0</span>
+      </div>
+      <div class="total-item">
+        <span class="total-label">Descuento</span>
+        <div class="discount-row">
+          <input type="number" class="discount-input" id="discount-input" value="0" min="0" max="100">
+          <span class="discount-pct">%</span>
+        </div>
+      </div>
+      <div class="total-item">
+        <span class="total-label">Total</span>
+        <span class="total-value grand" id="grand-total">$0</span>
+      </div>
+    </div>
+
+    <div class="notes-card">
+      <span class="notes-label">Notas de la cotización</span>
+      <textarea id="quote-notes" placeholder="Condiciones, tiempo de entrega, validez de precios...">Precios válidos por 7 días hábiles. Despacho a coordinar.</textarea>
+    </div>
+
+    <div class="actions-bar">
+      <button class="btn-secondary" onclick="copyWhatsApp()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+        Copiar para WhatsApp
+      </button>
+      <button class="btn-main" onclick="generatePDF()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 15V3m0 12-4-4m4 4 4-4"/><path d="M2 17l.621 2.485A2 2 0 004.561 21h14.878a2 2 0 001.94-1.515L22 17"/></svg>
+        Descargar PDF
+      </button>
+    </div>
+  </main>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<!-- MODAL CATÁLOGO -->
+<div class="modal-overlay" id="catalog-modal">
+  <div class="modal" style="position:relative">
+    <button class="modal-close" onclick="closeCatalogModal()">✕</button>
+    <h2>Editar catálogo</h2>
+    <div class="catalog-manage" id="catalog-manage-list"></div>
+    <div class="add-product-row">
+      <input type="text" id="new-prod-name" placeholder="Nombre del producto">
+      <input type="text" id="new-prod-price" placeholder="Precio" style="width:90px">
+      <button class="btn-add-prod" onclick="addProductManual()">Agregar</button>
+    </div>
+    <div style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end">
+      <button class="btn-secondary" onclick="closeCatalogModal()">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── STATE ──
+let catalog = JSON.parse(localStorage.getItem('catalog') || '[]');
+let quoteItems = [];
+let quoteCounter = parseInt(localStorage.getItem('quoteCounter') || '1');
+
+// ── INIT ──
+function init() {
+  document.getElementById('quote-date').textContent = new Date().toLocaleDateString('es-CL', {day:'2-digit', month:'2-digit', year:'numeric'});
+  document.getElementById('quote-number').innerHTML = `N° <strong>${String(quoteCounter).padStart(4,'0')}</strong>&nbsp;|&nbsp; ${new Date().toLocaleDateString('es-CL',{day:'2-digit',month:'long',year:'numeric'})}`;
+  renderCatalog();
+  setupSearch();
+  setupUpload();
+  document.getElementById('discount-input').addEventListener('input', updateTotals);
+}
+
+// ── CATALOG ──
+function saveCatalog() {
+  localStorage.setItem('catalog', JSON.stringify(catalog));
+  renderCatalog();
+  document.getElementById('catalog-count').textContent = catalog.length;
+}
+
+function renderCatalog(filter='') {
+  const list = document.getElementById('catalog-list');
+  document.getElementById('catalog-count').textContent = catalog.length;
+  const filtered = catalog.filter(p => p.name.toLowerCase().includes(filter.toLowerCase()));
+  if (!filtered.length) {
+    list.innerHTML = `<p class="empty-catalog">${catalog.length ? 'Sin resultados.' : 'Aún no hay productos.<br>Subí tu lista para comenzar.'}</p>`;
+    return;
+  }
+  list.innerHTML = filtered.map(p => `
+    <div class="cat-item" ondblclick="addToQuote('${escHtml(p.name)}', ${p.price})">
+      <span class="cat-item-name">${escHtml(p.name)}</span>
+      <span class="cat-item-price">${fmtPrice(p.price)}</span>
+      <button class="cat-item-add" onclick="addToQuote('${escHtml(p.name)}', ${p.price})" title="Agregar">+</button>
+    </div>
+  `).join('');
+}
+
+function setupSearch() {
+  document.getElementById('catalog-search').addEventListener('input', e => renderCatalog(e.target.value));
+}
+
+// ── FILE IMPORT ──
+function setupUpload() {
+  const zone = document.getElementById('upload-zone');
+  const input = document.getElementById('file-input');
+
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.style.borderColor='#93c5fd'; });
+  zone.addEventListener('dragleave', () => zone.style.borderColor='');
+  zone.addEventListener('drop', e => {
+    e.preventDefault();
+    zone.style.borderColor='';
+    handleFile(e.dataTransfer.files[0]);
+  });
+  input.addEventListener('change', () => handleFile(input.files[0]));
+}
+
+function handleFile(file) {
+  if (!file) return;
+  const ext = file.name.split('.').pop().toLowerCase();
+
+  if (ext === 'csv' || ext === 'txt') {
+    const reader = new FileReader();
+    reader.onload = e => parseCSV(e.target.result);
+    reader.readAsText(file);
+  } else {
+    const reader = new FileReader();
+    reader.onload = e => parseXLSX(e.target.result);
+    reader.readAsArrayBuffer(file);
+  }
+}
+
+function parseCSV(text) {
+  const lines = text.trim().split('\n');
+  let added = 0;
+  lines.forEach(line => {
+    const parts = line.split(/[,;\t]/);
+    if (parts.length >= 1) {
+      const name = parts[0].replace(/"/g,'').trim();
+      const price = parseFloat((parts[1]||'0').replace(/[^0-9.]/g,'')) || 0;
+      if (name && name.toLowerCase() !== 'nombre' && name.toLowerCase() !== 'producto') {
+        catalog.push({ name, price });
+        added++;
+      }
+    }
+  });
+  saveCatalog();
+  showToast(`✓ ${added} productos importados`, 'success');
+}
+
+function parseXLSX(buffer) {
+  try {
+    const wb = XLSX.read(buffer, {type:'arraybuffer'});
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, {header:1});
+    let added = 0;
+    rows.forEach(row => {
+      const name = String(row[0]||'').trim();
+      const price = parseFloat(String(row[1]||'0').replace(/[^0-9.]/g,'')) || 0;
+      if (name && name.toLowerCase() !== 'nombre' && name.toLowerCase() !== 'producto') {
+        catalog.push({ name, price });
+        added++;
+      }
+    });
+    saveCatalog();
+    showToast(`✓ ${added} productos importados`, 'success');
+  } catch(e) {
+    showToast('Error al leer el archivo', 'error');
+  }
+}
+
+// ── QUOTE ITEMS ──
+function addToQuote(name, price) {
+  const existing = quoteItems.find(i => i.name === name);
+  if (existing) {
+    existing.qty++;
+  } else {
+    quoteItems.push({ name, price, qty: 1 });
+  }
+  renderQuote();
+  showToast(`+ ${name}`);
+}
+
+function renderQuote() {
+  const tbody = document.getElementById('quote-tbody');
+  if (!quoteItems.length) {
+    tbody.innerHTML = `<tr id="empty-row"><td colspan="5"><div class="empty-quote">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12h8M12 8v8"/></svg>
+      <p>Seleccioná productos del catálogo para agregarlos.</p>
+    </div></td></tr>`;
+    updateTotals();
+    return;
+  }
+  tbody.innerHTML = quoteItems.map((item, i) => `
+    <tr>
+      <td class="td-name">${escHtml(item.name)}</td>
+      <td>
+        <div class="td-qty">
+          <button class="qty-btn" onclick="changeQty(${i},-1)">−</button>
+          <input class="qty-input" type="number" value="${item.qty}" min="1" onchange="setQty(${i}, this.value)">
+          <button class="qty-btn" onclick="changeQty(${i},1)">+</button>
+        </div>
+      </td>
+      <td><input class="price-input" type="number" value="${item.price}" step="1" onchange="setPrice(${i}, this.value)"></td>
+      <td class="td-total">${fmtPrice(item.price * item.qty)}</td>
+      <td style="text-align:right">
+        <button class="btn-remove" onclick="removeItem(${i})" title="Eliminar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+        </button>
+      </td>
+    </tr>
+  `).join('');
+  updateTotals();
+}
+
+function changeQty(i, delta) {
+  quoteItems[i].qty = Math.max(1, quoteItems[i].qty + delta);
+  renderQuote();
+}
+function setQty(i, val) { quoteItems[i].qty = Math.max(1, parseInt(val)||1); renderQuote(); }
+function setPrice(i, val) { quoteItems[i].price = parseFloat(val)||0; renderQuote(); }
+function removeItem(i) { quoteItems.splice(i,1); renderQuote(); }
+
+function updateTotals() {
+  const sub = quoteItems.reduce((s,i) => s + i.price*i.qty, 0);
+  const disc = parseFloat(document.getElementById('discount-input').value)||0;
+  const total = sub * (1 - disc/100);
+  document.getElementById('subtotal').textContent = fmtPrice(sub);
+  document.getElementById('grand-total').textContent = fmtPrice(total);
+}
+
+function newQuote() {
+  if (quoteItems.length && !confirm('¿Empezar nueva cotización? Se perderá la actual.')) return;
+  quoteItems = [];
+  document.getElementById('client-name').value = '';
+  document.getElementById('client-phone').value = '';
+  document.getElementById('client-notes').value = '';
+  document.getElementById('discount-input').value = '0';
+  quoteCounter++;
+  localStorage.setItem('quoteCounter', quoteCounter);
+  document.getElementById('quote-number').innerHTML = `N° <strong>${String(quoteCounter).padStart(4,'0')}</strong>&nbsp;|&nbsp; ${new Date().toLocaleDateString('es-CL',{day:'2-digit',month:'long',year:'numeric'})}`;
+  renderQuote();
+}
+
+// ── PDF ──
+function generatePDF() {
+  if (!quoteItems.length) { showToast('Agrega productos primero', 'error'); return; }
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+
+  const client = document.getElementById('client-name').value || 'Cliente';
+  const phone = document.getElementById('client-phone').value;
+  const notes = document.getElementById('quote-notes').value;
+  const disc = parseFloat(document.getElementById('discount-input').value)||0;
+  const sub = quoteItems.reduce((s,i) => s + i.price*i.qty, 0);
+  const total = sub * (1 - disc/100);
+  const dateStr = new Date().toLocaleDateString('es-CL',{day:'2-digit',month:'long',year:'numeric'});
+  const qNum = String(quoteCounter).padStart(4,'0');
+
+  // Header bar
+  doc.setFillColor(26,26,46);
+  doc.rect(0,0,210,32,'F');
+  doc.setTextColor(255,255,255);
+  doc.setFontSize(18);
+  doc.setFont('helvetica','bold');
+  doc.text('COTIZACIÓN', 14, 14);
+  doc.setFontSize(10);
+  doc.setFont('helvetica','normal');
+  doc.text('Útiles de Aseo', 14, 22);
+  doc.text(`N° ${qNum}  |  ${dateStr}`, 210-14, 22, {align:'right'});
+
+  // Cliente
+  doc.setTextColor(26,26,46);
+  doc.setFontSize(11);
+  doc.setFont('helvetica','bold');
+  doc.text('Para:', 14, 44);
+  doc.setFont('helvetica','normal');
+  doc.text(client, 32, 44);
+  if (phone) doc.text(phone, 32, 51);
+
+  // Table header
+  let y = 62;
+  doc.setFillColor(248,247,244);
+  doc.rect(14, y-6, 182, 10, 'F');
+  doc.setFontSize(9);
+  doc.setFont('helvetica','bold');
+  doc.setTextColor(136,136,170);
+  doc.text('PRODUCTO', 16, y);
+  doc.text('CANT.', 110, y, {align:'right'});
+  doc.text('P. UNIT.', 145, y, {align:'right'});
+  doc.text('TOTAL', 194, y, {align:'right'});
+  y += 8;
+
+  doc.setDrawColor(224,223,216);
+  doc.setTextColor(26,26,46);
+
+  quoteItems.forEach((item, idx) => {
+    if (y > 265) { doc.addPage(); y = 20; }
+    if (idx % 2 === 1) { doc.setFillColor(250,250,248); doc.rect(14, y-5, 182, 9, 'F'); }
+    doc.setFont('helvetica','normal');
+    doc.setFontSize(10);
+    const name = item.name.length > 45 ? item.name.slice(0,43)+'…' : item.name;
+    doc.text(name, 16, y);
+    doc.text(String(item.qty), 110, y, {align:'right'});
+    doc.text(fmtPrice(item.price), 145, y, {align:'right'});
+    doc.setFont('helvetica','bold');
+    doc.text(fmtPrice(item.price * item.qty), 194, y, {align:'right'});
+    doc.setFont('helvetica','normal');
+    y += 9;
+  });
+
+  // Line
+  y += 4;
+  doc.setDrawColor(224,223,216);
+  doc.line(110, y, 196, y);
+  y += 7;
+
+  doc.setFontSize(10);
+  doc.text('Subtotal', 145, y, {align:'right'});
+  doc.text(fmtPrice(sub), 194, y, {align:'right'});
+  if (disc > 0) {
+    y += 8;
+    doc.setTextColor(220,38,38);
+    doc.text(`Descuento (${disc}%)`, 145, y, {align:'right'});
+    doc.text(`-${fmtPrice(sub*disc/100)}`, 194, y, {align:'right'});
+    doc.setTextColor(26,26,46);
+  }
+  y += 10;
+  doc.setFillColor(37,99,235);
+  doc.roundedRect(110, y-7, 86, 12, 2, 2, 'F');
+  doc.setTextColor(255,255,255);
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(11);
+  doc.text('TOTAL', 145, y, {align:'right'});
+  doc.text(fmtPrice(total), 194, y, {align:'right'});
+  doc.setTextColor(26,26,46);
+
+  // Notes
+  if (notes) {
+    y += 20;
+    doc.setFont('helvetica','bold');
+    doc.setFontSize(9);
+    doc.setTextColor(136,136,170);
+    doc.text('NOTAS', 14, y);
+    y += 6;
+    doc.setFont('helvetica','normal');
+    doc.setFontSize(9);
+    doc.setTextColor(61,61,92);
+    const lines = doc.splitTextToSize(notes, 180);
+    doc.text(lines, 14, y);
+  }
+
+  // Footer
+  doc.setFontSize(8);
+  doc.setTextColor(136,136,170);
+  doc.text('Generado con Cotizador Útiles de Aseo', 105, 290, {align:'center'});
+
+  doc.save(`Cotizacion_${qNum}_${client.replace(/\s+/g,'_')}.pdf`);
+  showToast('✓ PDF descargado', 'success');
+}
+
+// ── WHATSAPP TEXT ──
+function copyWhatsApp() {
+  if (!quoteItems.length) { showToast('Agrega productos primero', 'error'); return; }
+  const client = document.getElementById('client-name').value || '';
+  const disc = parseFloat(document.getElementById('discount-input').value)||0;
+  const sub = quoteItems.reduce((s,i) => s + i.price*i.qty, 0);
+  const total = sub * (1 - disc/100);
+  const qNum = String(quoteCounter).padStart(4,'0');
+  const dateStr = new Date().toLocaleDateString('es-CL');
+
+  let text = `*COTIZACIÓN N° ${qNum}* — ${dateStr}\n`;
+  if (client) text += `Para: ${client}\n`;
+  text += `\n`;
+  quoteItems.forEach(i => {
+    text += `• ${i.name} x${i.qty} — ${fmtPrice(i.price * i.qty)}\n`;
+  });
+  text += `\n`;
+  if (disc > 0) text += `Subtotal: ${fmtPrice(sub)}\nDescuento: ${disc}%\n`;
+  text += `*Total: ${fmtPrice(total)}*\n`;
+  const notes = document.getElementById('quote-notes').value;
+  if (notes) text += `\n_${notes}_`;
+
+  navigator.clipboard.writeText(text).then(() => showToast('✓ Copiado para WhatsApp', 'success')).catch(() => {
+    prompt('Copiá este texto:', text);
+  });
+}
+
+// ── MODAL CATÁLOGO ──
+function openCatalogModal() {
+  renderCatalogManage();
+  document.getElementById('catalog-modal').classList.add('open');
+}
+function closeCatalogModal() {
+  document.getElementById('catalog-modal').classList.remove('open');
+  saveCatalog();
+}
+function renderCatalogManage() {
+  const list = document.getElementById('catalog-manage-list');
+  if (!catalog.length) { list.innerHTML = '<p style="color:var(--muted);font-size:13px;padding:8px 0">No hay productos aún.</p>'; return; }
+  list.innerHTML = catalog.map((p,i) => `
+    <div class="catalog-manage-item">
+      <input type="text" value="${escHtml(p.name)}" onchange="catalog[${i}].name=this.value" placeholder="Nombre">
+      <input class="price-edit" type="number" value="${p.price}" onchange="catalog[${i}].price=parseFloat(this.value)||0" placeholder="Precio">
+      <button class="btn-remove" onclick="deleteCatalogItem(${i})" title="Eliminar">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+      </button>
+    </div>
+  `).join('');
+}
+function deleteCatalogItem(i) {
+  catalog.splice(i,1);
+  renderCatalogManage();
+}
+function addProductManual() {
+  const name = document.getElementById('new-prod-name').value.trim();
+  const price = parseFloat(document.getElementById('new-prod-price').value)||0;
+  if (!name) { showToast('Ingresá un nombre', 'error'); return; }
+  catalog.push({name, price});
+  document.getElementById('new-prod-name').value = '';
+  document.getElementById('new-prod-price').value = '';
+  renderCatalogManage();
+}
+
+// ── UTILS ──
+function fmtPrice(n) {
+  return '$' + Math.round(n).toLocaleString('es-CL');
+}
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+function showToast(msg, type='') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast' + (type ? ' '+type : '');
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+// ── KEYBOARD: Enter en búsqueda agrega primer resultado ──
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('catalog-search').addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      const first = document.querySelector('.cat-item');
+      if (first) first.querySelector('.cat-item-add').click();
+    }
+  });
+});
+
+init();
+</script>
+</body>
+</html>
